@@ -18,6 +18,7 @@ import (
 	"context"
 	"fmt"
 	"io"
+	"slices"
 	"strings"
 
 	"github.com/pipe-cd/pipecd/pkg/app/pipedv1/plugin/terraform/config"
@@ -77,23 +78,24 @@ func NewTerraformCommand(ctx context.Context, client *sdk.Client, ds sdk.Deploym
 	return cmd, nil
 }
 
+// mergeVars returns the variables of the deploy target followed by those of the application, each key only once.
+// The last value of a key wins, like for repeated -var flags of Terraform. So an application can override a variable
+// that the piped sets for all applications of the deploy target.
 func mergeVars(deployTargetVars []string, appVars []string) []string {
-	mergedVars := make([]string, 0, len(deployTargetVars)+len(appVars))
-	seen := make(map[string]struct{}, len(deployTargetVars)+len(appVars))
+	vars := slices.Concat(deployTargetVars, appVars)
 
-	add := func(vars []string) {
-		for _, v := range vars {
-			key, _, _ := strings.Cut(v, "=")
-			if _, ok := seen[key]; ok {
-				continue
-			}
-			seen[key] = struct{}{}
+	last := make(map[string]int, len(vars))
+	for i, v := range vars {
+		key, _, _ := strings.Cut(v, "=")
+		last[key] = i
+	}
+
+	mergedVars := make([]string, 0, len(last))
+	for i, v := range vars {
+		if key, _, _ := strings.Cut(v, "="); last[key] == i {
 			mergedVars = append(mergedVars, v)
 		}
 	}
-
-	add(deployTargetVars)
-	add(appVars)
 	return mergedVars
 }
 

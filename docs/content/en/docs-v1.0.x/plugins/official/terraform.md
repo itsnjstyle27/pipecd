@@ -111,7 +111,7 @@ The `spec` of a Terraform `Application` shares the [common application fields](.
 |-------|------|-------------|----------|
 | workspace | string | The Terraform workspace name. Empty means the `default` workspace. | No |
 | terraformVersion | string | Version of `terraform` to use. Empty means the default version (`0.13.0`). | No |
-| vars | []string | Variables passed to `terraform` commands with `-var`. Each entry is `key=value` (e.g. `image_id=ami-abc123`). | No |
+| vars | []string | Variables passed to `terraform` commands with `-var`. Each entry is `key=value` (e.g. `image_id=ami-abc123`). A variable that the deploy target also sets is overridden. | No |
 | varFiles | []string | Variable files passed to `terraform` commands with `-var-file`. | No |
 | commandFlags | [TerraformCommandFlags](#terraformcommandflags) | Additional flags passed to `terraform` commands. | No |
 | commandEnvs | [TerraformCommandEnvs](#terraformcommandenvs) | Additional environment variables set while running `terraform` commands. | No |

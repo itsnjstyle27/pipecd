@@ -136,3 +136,42 @@ func TestGetPlanPreview_WithoutColor(t *testing.T) {
 	assert.Contains(t, string(result.Details), "Plan: 1 to add, 0 to change, 0 to destroy.")
 	assert.NotContains(t, string(result.Details), "\x1b[", "plan preview details must not contain ANSI escape codes")
 }
+
+func TestGetPlanPreview_AppVarOverridesDeployTargetVar(t *testing.T) {
+	t.Parallel()
+
+	appDir := t.TempDir()
+	require.NoError(t, os.WriteFile(filepath.Join(appDir, "main.tf"), []byte(`variable "instance_type" {
+  type = string
+}
+
+variable "region" {
+  type = string
+}
+
+resource "terraform_data" "example" {
+  input = "${var.instance_type} in ${var.region}"
+}
+`), 0o644))
+
+	p := &Plugin{}
+	got, err := p.GetPlanPreview(context.Background(), nil, []*sdk.DeployTarget[config.DeployTargetConfig]{{
+		Name:   "dt-1",
+		Config: config.DeployTargetConfig{Vars: []string{"instance_type=t3.micro", "region=us-east-1"}},
+	}}, &sdk.GetPlanPreviewInput[config.ApplicationConfigSpec]{
+		Request: sdk.GetPlanPreviewRequest[config.ApplicationConfigSpec]{
+			TargetDeploymentSource: sdk.DeploymentSource[config.ApplicationConfigSpec]{
+				ApplicationDirectory: appDir,
+				ApplicationConfig: &sdk.ApplicationConfig[config.ApplicationConfigSpec]{
+					Spec: &config.ApplicationConfigSpec{TerraformVersion: "1.12.0", Vars: []string{"instance_type=m5.large"}},
+				},
+			},
+		},
+		// Plan preview runs outside a deployment, so there is no stage log persister.
+		Client: sdk.NewClient(nil, "terraform", "app-id", "", nil, toolregistrytest.NewTestToolRegistry(t)),
+		Logger: zap.NewNop(),
+	})
+	require.NoError(t, err)
+	require.Len(t, got.Results, 1)
+	assert.Contains(t, string(got.Results[0].Details), `+ input  = "m5.large in us-east-1"`)
+}
